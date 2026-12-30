@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
+    "framer-motion": "^15.0.3",
     "fumadocs-core": "17.0.8",
     "fumadocs-ui": "17.0.8",
     "lucide-react": "^0.511.0",

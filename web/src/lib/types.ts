@@ -52,22 +52,22 @@ export const STATUS_META: Record<
   favorite: {
     label: '爱用',
     badgeClass:
-      'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    dotClass: 'bg-amber-500',
+      'border-amber-400/35 bg-amber-500/12 text-amber-600 dark:text-amber-300',
+    dotClass: 'bg-amber-400',
     order: 0,
   },
   learning: {
     label: '学习中',
     badgeClass:
-      'border-fd-primary/30 bg-fd-primary/10 text-fd-primary',
-    dotClass: 'bg-fd-primary',
+      'border-sky-400/35 bg-sky-500/12 text-sky-600 dark:text-sky-300',
+    dotClass: 'bg-sky-400',
     order: 1,
   },
   planned: {
     label: '计划学习',
     badgeClass:
-      'border-fd-border bg-fd-muted text-fd-muted-foreground',
-    dotClass: 'bg-fd-muted-foreground/60',
+      'border-line-strong bg-bg-subtle text-fg-muted',
+    dotClass: 'bg-fg-soft',
     order: 2,
   },
 };

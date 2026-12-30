@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { BookOpen, CornerDownLeft, Search, Sparkles, Wrench } from 'lucide-react';
 import { cn, STATUS_META, type Skill, type Term } from '../lib/types';
 
@@ -28,7 +29,7 @@ export function SearchDialog({ open, onClose, skills, terms, onSelect }: SearchD
     if (open) {
       setQuery('');
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 20);
+      setTimeout(() => inputRef.current?.focus(), 25);
     }
   }, [open]);
 
@@ -51,7 +52,7 @@ export function SearchDialog({ open, onClose, skills, terms, onSelect }: SearchD
         title: t.term,
         subtitle: t.plain_explanation || t.en_term,
         meta: t.category,
-        hasDemo: Boolean(t.demo_html.trim()),
+        hasDemo: Boolean(t.demo_html.trim()) || ['rag', 'token', 'mcp'].includes(t.slug),
       }));
 
     const matchedSkills: SearchHit[] = skills
@@ -79,124 +80,127 @@ export function SearchDialog({ open, onClose, skills, terms, onSelect }: SearchD
     if (activeIndex >= hits.length) setActiveIndex(0);
   }, [hits.length, activeIndex]);
 
-  if (!open) return null;
-
   const pick = (hit: SearchHit) => {
     onSelect({ type: hit.type, slug: hit.slug });
     onClose();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[12vh] backdrop-blur-[2px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="搜索知识库"
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-fd-border bg-fd-popover text-fd-popover-foreground shadow-2xl"
-      >
-        <div className="flex items-center gap-2.5 border-b border-fd-border px-4 py-3">
-          <Search className="size-4 shrink-0 text-fd-muted-foreground" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIndex(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setActiveIndex((i) => Math.min(i + 1, Math.max(0, hits.length - 1)));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setActiveIndex((i) => Math.max(0, i - 1));
-              } else if (e.key === 'Enter' && hits[activeIndex]) {
-                e.preventDefault();
-                pick(hits[activeIndex]);
-              } else if (e.key === 'Escape') {
-                onClose();
-              }
-            }}
-            placeholder="搜索技术术语、Skills、白话解释或标签..."
-            className="w-full bg-transparent text-sm text-fd-foreground outline-none placeholder:text-fd-muted-foreground"
-          />
-          <kbd className="hidden rounded border border-fd-border bg-fd-muted px-1.5 py-0.5 text-[10px] font-medium text-fd-muted-foreground sm:inline-block">
-            ESC
-          </kbd>
-        </div>
-
-        <div className="fd-scroll max-h-[380px] overflow-y-auto p-2">
-          {hits.length === 0 ? (
-            <div className="py-12 text-center text-sm text-fd-muted-foreground">
-              没有找到与 “{query}” 匹配的内容
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -8 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-xl overflow-hidden rounded-2xl border border-line-strong bg-bg-elevated text-fg shadow-2xl backdrop-blur-xl"
+          >
+            <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
+              <Search className="size-4 shrink-0 text-fg-soft" />
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActiveIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveIndex((i) => Math.min(i + 1, Math.max(0, hits.length - 1)));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setActiveIndex((i) => Math.max(0, i - 1));
+                  } else if (e.key === 'Enter' && hits[activeIndex]) {
+                    e.preventDefault();
+                    pick(hits[activeIndex]);
+                  } else if (e.key === 'Escape') {
+                    onClose();
+                  }
+                }}
+                placeholder="搜索技术术语、Skills、白话解释或标签..."
+                className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-soft"
+              />
+              <kbd className="rounded-md border border-line bg-bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-fg-soft">
+                ESC
+              </kbd>
             </div>
-          ) : (
-            <div className="flex flex-col gap-0.5">
-              {hits.map((hit, idx) => {
-                const active = idx === activeIndex;
-                return (
-                  <button
-                    key={`${hit.type}-${hit.slug}`}
-                    type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => pick(hit)}
-                    className={cn(
-                      'flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition',
-                      active
-                        ? 'bg-fd-accent text-fd-accent-foreground'
-                        : 'text-fd-foreground hover:bg-fd-accent/60'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border text-xs',
-                        hit.type === 'term'
-                          ? 'border-fd-primary/30 bg-fd-primary/10 text-fd-primary'
-                          : 'border-fd-border bg-fd-muted text-fd-muted-foreground'
-                      )}
-                    >
-                      {hit.type === 'term' ? (
-                        <BookOpen className="size-3.5" />
-                      ) : (
-                        <Wrench className="size-3.5" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium">{hit.title}</span>
-                        {hit.hasDemo && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                            <Sparkles className="size-2.5" />
-                            动画
-                          </span>
+
+            <div className="lab-scroll max-h-[380px] overflow-y-auto p-2">
+              {hits.length === 0 ? (
+                <div className="py-12 text-center text-sm text-fg-soft">
+                  没有找到与 “{query}” 匹配的内容
+                </div>
+              ) : (
+                <div className="flex flex-col gap-0.5">
+                  {hits.map((hit, idx) => {
+                    const active = idx === activeIndex;
+                    return (
+                      <button
+                        key={`${hit.type}-${hit.slug}`}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => pick(hit)}
+                        className={cn(
+                          'flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition',
+                          active ? 'bg-indigo-500/15 text-fg' : 'text-fg-muted hover:bg-bg-subtle'
                         )}
-                        <span className="ml-auto shrink-0 text-[11px] text-fd-muted-foreground">
-                          {hit.meta}
+                      >
+                        <span
+                          className={cn(
+                            'mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg border text-xs',
+                            hit.type === 'term'
+                              ? 'border-indigo-400/30 bg-indigo-500/10 text-indigo-400'
+                              : 'border-line bg-bg-subtle text-fg-soft'
+                          )}
+                        >
+                          {hit.type === 'term' ? (
+                            <BookOpen className="size-3.5" />
+                          ) : (
+                            <Wrench className="size-3.5" />
+                          )}
                         </span>
-                      </div>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-fd-muted-foreground">
-                        {hit.subtitle}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-semibold text-fg">{hit.title}</span>
+                            {hit.hasDemo && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                                <Sparkles className="size-2.5" />
+                                交互
+                              </span>
+                            )}
+                            <span className="ml-auto shrink-0 text-[11px] text-fg-soft">{hit.meta}</span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-fg-soft">{hit.subtitle}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="flex items-center justify-between border-t border-fd-border bg-fd-muted/30 px-4 py-2 text-[11px] text-fd-muted-foreground">
-          <span>{hits.length} 条结果</span>
-          <span className="inline-flex items-center gap-1">
-            按 <CornerDownLeft className="size-3" /> 打开
-          </span>
-        </div>
-      </div>
-    </div>
+            <div className="flex items-center justify-between border-t border-line bg-bg-subtle/60 px-4 py-2 text-[11px] text-fg-soft">
+              <span>{hits.length} 条结果</span>
+              <span className="inline-flex items-center gap-1">
+                按 <CornerDownLeft className="size-3" /> 打开
+              </span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

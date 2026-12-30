@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   BookOpen,
   Check,
   ChevronRight,
+  Code2,
   Copy,
   ExternalLink,
-  Home,
+  FlaskConical,
   Info,
   Lock,
-  Menu,
   Moon,
   Pencil,
   Plus,
@@ -20,7 +22,6 @@ import {
   Trash2,
   Unlock,
   Wrench,
-  X,
 } from 'lucide-react';
 import { api, getToken } from './lib/api';
 import {
@@ -33,38 +34,63 @@ import {
   type Stats,
   type Term,
 } from './lib/types';
-import { MarkdownView } from './components/MarkdownView';
+import { NeuralCanvas } from './components/NeuralCanvas';
+import { HeroMiniLab } from './components/HeroMiniLab';
+import { SpotlightCard } from './components/SpotlightCard';
+import { McpMiniPreview, RagMiniPreview, TokenMiniPreview } from './components/BentoPreviews';
+import { RagSimulator } from './components/simulators/RagSimulator';
+import { TokenSimulator } from './components/simulators/TokenSimulator';
+import { McpSimulator } from './components/simulators/McpSimulator';
 import { DemoPlayground } from './components/DemoPlayground';
+import { MarkdownView } from './components/MarkdownView';
 import { SearchDialog } from './components/SearchDialog';
 import { AuthModal } from './components/AuthModal';
 import { EditorModal } from './components/EditorModal';
 
 type Route =
   | { view: 'home' }
-  | { view: 'skills' }
   | { view: 'terms' }
-  | { view: 'skill'; slug: string }
-  | { view: 'term'; slug: string };
+  | { view: 'skills' }
+  | { view: 'term'; slug: string }
+  | { view: 'skill'; slug: string };
 
 function parseHashRoute(): Route {
   const hash = window.location.hash.replace(/^#\/?/, '');
   if (!hash) return { view: 'home' };
   const parts = hash.split('/').filter(Boolean);
-  if (parts[0] === 'skills' && parts[1]) return { view: 'skill', slug: decodeURIComponent(parts[1]) };
-  if (parts[0] === 'skills') return { view: 'skills' };
   if (parts[0] === 'terms' && parts[1]) return { view: 'term', slug: decodeURIComponent(parts[1]) };
   if (parts[0] === 'terms') return { view: 'terms' };
+  if (parts[0] === 'skills' && parts[1]) return { view: 'skill', slug: decodeURIComponent(parts[1]) };
+  if (parts[0] === 'skills') return { view: 'skills' };
   return { view: 'home' };
 }
 
 function routeToHash(r: Route): string {
   switch (r.view) {
     case 'home': return '#/';
-    case 'skills': return '#/skills';
     case 'terms': return '#/terms';
-    case 'skill': return `#/skills/${encodeURIComponent(r.slug)}`;
+    case 'skills': return '#/skills';
     case 'term': return `#/terms/${encodeURIComponent(r.slug)}`;
+    case 'skill': return `#/skills/${encodeURIComponent(r.slug)}`;
   }
+}
+
+const NATIVE_SIMULATORS: Record<string, () => React.ReactNode> = {
+  rag: () => <RagSimulator />,
+  token: () => <TokenSimulator />,
+  mcp: () => <McpSimulator />,
+};
+
+function termPreview(slug: string): React.ReactNode {
+  if (slug === 'rag') return <RagMiniPreview />;
+  if (slug === 'token') return <TokenMiniPreview />;
+  if (slug === 'mcp') return <McpMiniPreview />;
+  return (
+    <div className="flex h-32 w-full items-center justify-center rounded-xl border border-line bg-[#090b13]/90 font-mono text-xs text-zinc-400">
+      <Sparkles className="mr-1.5 size-3.5 text-indigo-400" />
+      Interactive Sandbox
+    </div>
+  );
 }
 
 export function App() {
@@ -76,10 +102,10 @@ export function App() {
   const [error, setError] = useState('');
 
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
-  const [mobileMenu, setMobileMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [simMode, setSimMode] = useState<'native' | 'html'>('native');
 
   const [editorState, setEditorState] = useState<{
     open: boolean;
@@ -95,8 +121,8 @@ export function App() {
   const navigate = useCallback((next: Route) => {
     window.location.hash = routeToHash(next);
     setRoute(next);
-    setMobileMenu(false);
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    setSimMode('native');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -120,10 +146,7 @@ export function App() {
   useEffect(() => {
     loadAll();
     if (getToken()) {
-      api
-        .verifyAuth()
-        .then(() => setUnlocked(true))
-        .catch(() => setUnlocked(false));
+      api.verifyAuth().then(() => setUnlocked(true)).catch(() => setUnlocked(false));
     }
   }, [loadAll]);
 
@@ -155,58 +178,51 @@ export function App() {
     }
   };
 
-  const activeSkill = useMemo(
-    () => (route.view === 'skill' ? skills.find((s) => s.slug === route.slug) || null : null),
-    [route, skills]
-  );
   const activeTerm = useMemo(
     () => (route.view === 'term' ? terms.find((t) => t.slug === route.slug) || null : null),
     [route, terms]
   );
+  const activeSkill = useMemo(
+    () => (route.view === 'skill' ? skills.find((s) => s.slug === route.slug) || null : null),
+    [route, skills]
+  );
 
-  const groupedSkills = useMemo(() => {
-    const groups: Record<SkillStatus, Skill[]> = {
-      favorite: [],
-      learning: [],
-      planned: [],
-    };
-    for (const s of skills) {
-      groups[s.status].push(s);
-    }
-    return groups;
-  }, [skills]);
+  // Order flagship terms cleanly: RAG -> Token -> MCP -> rest
+  const orderedTerms = useMemo(() => {
+    const rank: Record<string, number> = { rag: 0, token: 1, mcp: 2 };
+    return [...terms].sort((a, b) => (rank[a.slug] ?? 99) - (rank[b.slug] ?? 99));
+  }, [terms]);
+
+  const filteredTerms = useMemo(
+    () => (termCatFilter ? orderedTerms.filter((t) => t.category === termCatFilter) : orderedTerms),
+    [orderedTerms, termCatFilter]
+  );
 
   const filteredSkills = useMemo(
     () => (skillStatusFilter ? skills.filter((s) => s.status === skillStatusFilter) : skills),
     [skills, skillStatusFilter]
   );
 
-  const filteredTerms = useMemo(
-    () => (termCatFilter ? terms.filter((t) => t.category === termCatFilter) : terms),
-    [terms, termCatFilter]
-  );
-
   const tocItems = useMemo(() => {
     if (activeTerm) {
-      const items = [];
-      if (activeTerm.plain_explanation) items.push({ id: 'plain-explanation', text: '白话讲解', level: 2 });
-      if (activeTerm.demo_html.trim()) items.push({ id: 'interactive-demo', text: '交互动画演示', level: 2 });
+      const items = [{ id: 'plain-box', text: '白话讲解', level: 2 }];
+      if (NATIVE_SIMULATORS[activeTerm.slug] || activeTerm.demo_html.trim()) {
+        items.push({ id: 'lab-stage', text: '交互实验室', level: 2 });
+      }
       items.push(...extractToc(activeTerm.deep_dive_md));
       return items;
     }
-    if (activeSkill) {
-      return extractToc(activeSkill.description_md);
-    }
+    if (activeSkill) return extractToc(activeSkill.description_md);
     return [];
   }, [activeTerm, activeSkill]);
 
   const prevNext = useMemo(() => {
     if (route.view === 'term') {
-      const idx = terms.findIndex((t) => t.slug === route.slug);
+      const idx = orderedTerms.findIndex((t) => t.slug === route.slug);
       if (idx === -1) return null;
       return {
-        prev: idx > 0 ? { route: { view: 'term' as const, slug: terms[idx - 1].slug }, label: terms[idx - 1].term } : null,
-        next: idx < terms.length - 1 ? { route: { view: 'term' as const, slug: terms[idx + 1].slug }, label: terms[idx + 1].term } : null,
+        prev: idx > 0 ? { route: { view: 'term' as const, slug: orderedTerms[idx - 1].slug }, label: orderedTerms[idx - 1].term } : null,
+        next: idx < orderedTerms.length - 1 ? { route: { view: 'term' as const, slug: orderedTerms[idx + 1].slug }, label: orderedTerms[idx + 1].term } : null,
       };
     }
     if (route.view === 'skill') {
@@ -218,7 +234,7 @@ export function App() {
       };
     }
     return null;
-  }, [route, terms, skills]);
+  }, [route, orderedTerms, skills]);
 
   const handleDeleteCurrent = async () => {
     if (activeTerm) {
@@ -234,315 +250,106 @@ export function App() {
     }
   };
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col">
-      {/* Brand */}
-      <div className="flex h-14 items-center justify-between px-4">
-        <button
-          type="button"
-          onClick={() => navigate({ view: 'home' })}
-          className="flex items-center gap-2.5 text-left"
-        >
-          <span className="inline-flex size-7 items-center justify-center rounded-lg bg-fd-primary text-xs font-bold text-fd-primary-foreground shadow-xs">
-            A
-          </span>
-          <div className="leading-tight">
-            <div className="text-sm font-semibold tracking-tight text-fd-foreground">AI_with_me</div>
-            <div className="text-[11px] text-fd-muted-foreground">Personal Knowledge</div>
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileMenu(false)}
-          className="inline-flex size-7 items-center justify-center rounded-md text-fd-muted-foreground hover:bg-fd-accent lg:hidden"
-          aria-label="关闭侧栏"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+  const navSection: 'home' | 'terms' | 'skills' =
+    route.view === 'term' || route.view === 'terms'
+      ? 'terms'
+      : route.view === 'skill' || route.view === 'skills'
+      ? 'skills'
+      : 'home';
 
-      {/* Search Trigger */}
-      <div className="px-3 pb-3">
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="flex w-full items-center gap-2 rounded-lg border border-fd-border bg-fd-secondary/60 px-2.5 py-1.5 text-xs text-fd-muted-foreground transition hover:bg-fd-accent hover:text-fd-foreground"
-        >
-          <Search className="size-3.5 shrink-0" />
-          <span className="flex-1 text-left">搜索知识库...</span>
-          <kbd className="rounded border border-fd-border bg-fd-background px-1.5 py-0.5 text-[10px] font-medium">
-            ⌘K
-          </kbd>
-        </button>
-      </div>
+  return (
+    <div className="relative min-h-screen bg-bg-base text-fg">
+      {/* Ambient Aurora Backdrop */}
+      <div className="aurora-bg" />
 
-      {/* Navigation Tree */}
-      <nav className="fd-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6 text-sm">
-        <div className="space-y-0.5">
+      {/* Floating Glass Navbar */}
+      <header className="sticky top-0 z-40 px-4 pt-3 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-2xl border border-line bg-bg-elevated/80 px-3.5 shadow-lg shadow-black/5 backdrop-blur-xl sm:px-5">
+          {/* Brand */}
           <button
             type="button"
             onClick={() => navigate({ view: 'home' })}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition',
-              route.view === 'home'
-                ? 'bg-fd-primary/10 text-fd-primary'
-                : 'text-fd-muted-foreground hover:bg-fd-accent/70 hover:text-fd-foreground'
-            )}
+            className="flex items-center gap-2.5 text-left"
           >
-            <Home className="size-3.5" />
-            概览
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate({ view: 'terms' })}
-            className={cn(
-              'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition',
-              route.view === 'terms'
-                ? 'bg-fd-primary/10 text-fd-primary'
-                : 'text-fd-muted-foreground hover:bg-fd-accent/70 hover:text-fd-foreground'
-            )}
-          >
-            <span className="inline-flex items-center gap-2">
-              <BookOpen className="size-3.5" />
-              技术术语
+            <span className="inline-flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-sky-500 to-emerald-400 text-xs font-black text-white shadow-md shadow-indigo-500/30">
+              AI
             </span>
-            <span className="text-[11px] tabular-nums opacity-70">{terms.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate({ view: 'skills' })}
-            className={cn(
-              'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition',
-              route.view === 'skills'
-                ? 'bg-fd-primary/10 text-fd-primary'
-                : 'text-fd-muted-foreground hover:bg-fd-accent/70 hover:text-fd-foreground'
-            )}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Wrench className="size-3.5" />
-              Skills 收藏
-            </span>
-            <span className="text-[11px] tabular-nums opacity-70">{skills.length}</span>
-          </button>
-        </div>
-
-        {/* Terms list */}
-        <div>
-          <div className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-fd-muted-foreground">
-            术语词典
-          </div>
-          <div className="space-y-0.5 border-l border-fd-border ml-3.5 pl-2.5">
-            {terms.length === 0 ? (
-              <div className="px-2 py-1 text-xs text-fd-muted-foreground">暂无术语</div>
-            ) : (
-              terms.map((t) => {
-                const active = route.view === 'term' && route.slug === t.slug;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => navigate({ view: 'term', slug: t.slug })}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition',
-                      active
-                        ? 'bg-fd-primary/10 font-medium text-fd-primary'
-                        : 'text-fd-muted-foreground hover:bg-fd-accent/60 hover:text-fd-foreground'
-                    )}
-                  >
-                    <span className="truncate">{t.term}</span>
-                    {t.demo_html.trim() && (
-                      <span
-                        title="含交互动画"
-                        className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                      />
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Skills grouped */}
-        <div>
-          <div className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-fd-muted-foreground">
-            Skills 清单
-          </div>
-          {(['favorite', 'learning', 'planned'] as SkillStatus[]).map((st) => {
-            const list = groupedSkills[st];
-            if (list.length === 0) return null;
-            return (
-              <div key={st} className="mb-3">
-                <div className="mb-1 flex items-center gap-1.5 px-2.5 text-[11px] font-medium text-fd-muted-foreground">
-                  <span className={cn('size-1.5 rounded-full', STATUS_META[st].dotClass)} />
-                  {STATUS_META[st].label}
-                </div>
-                <div className="ml-3.5 space-y-0.5 border-l border-fd-border pl-2.5">
-                  {list.map((s) => {
-                    const active = route.view === 'skill' && route.slug === s.slug;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => navigate({ view: 'skill', slug: s.slug })}
-                        className={cn(
-                          'flex w-full items-center rounded-md px-2 py-1.5 text-left text-[13px] transition',
-                          active
-                            ? 'bg-fd-primary/10 font-medium text-fd-primary'
-                            : 'text-fd-muted-foreground hover:bg-fd-accent/60 hover:text-fd-foreground'
-                        )}
-                      >
-                        <span className="truncate">{s.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+            <div className="leading-none">
+              <div className="text-sm font-bold tracking-tight text-fg">AI_with_me</div>
+              <div className="mt-0.5 hidden font-mono text-[10px] text-fg-soft sm:block">
+                interactive lab
               </div>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Bottom utility bar */}
-      <div className="border-t border-fd-border p-2.5">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setAuthOpen(true)}
-            className={cn(
-              'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
-              unlocked
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-fd-border bg-fd-background text-fd-muted-foreground hover:text-fd-foreground'
-            )}
-          >
-            {unlocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
-            {unlocked ? '已解锁' : '管理'}
+            </div>
           </button>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title="切换明暗主题"
-            aria-label="切换明暗主题"
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-fd-border bg-fd-background text-fd-muted-foreground transition hover:text-fd-foreground"
-          >
-            {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-          </button>
-          <a
-            href="./docs"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="REST API 文档"
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-fd-border bg-fd-background text-fd-muted-foreground transition hover:text-fd-foreground"
-          >
-            <ExternalLink className="size-3.5" />
-          </a>
-        </div>
-      </div>
-    </div>
-  );
 
-  return (
-    <div className="min-h-screen bg-fd-background text-fd-foreground">
-      {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] border-r border-fd-border bg-fd-card lg:block">
-        {sidebarContent}
-      </aside>
+          {/* Animated Sliding Pill Nav */}
+          <nav className="flex items-center gap-0.5 rounded-full border border-line bg-bg-subtle/70 p-1">
+            {[
+              { id: 'home' as const, label: '探索', icon: Sparkles },
+              { id: 'terms' as const, label: '术语实验室', icon: FlaskConical },
+              { id: 'skills' as const, label: 'Skills', icon: Wrench },
+            ].map((item) => {
+              const active = navSection === item.id;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate({ view: item.id })}
+                  className={cn(
+                    'relative inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition',
+                    active ? 'text-fg' : 'text-fg-soft hover:text-fg-muted'
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="navPill"
+                      className="absolute inset-0 rounded-full bg-bg-elevated shadow-sm ring-1 ring-line-strong"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                  <Icon className="relative z-10 hidden size-3.5 sm:block" />
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-      {/* Mobile Sidebar Drawer */}
-      {mobileMenu && (
-        <div
-          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] lg:hidden"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileMenu(false);
-          }}
-        >
-          <aside className="h-full w-[272px] border-r border-fd-border bg-fd-card shadow-2xl">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Column */}
-      <div className="flex min-h-screen flex-col lg:pl-[264px]">
-        {/* Top bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-fd-border bg-fd-background/80 px-4 backdrop-blur-md lg:px-8">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-fd-muted-foreground">
-            <button
-              type="button"
-              onClick={() => setMobileMenu(true)}
-              aria-label="打开菜单"
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-fd-border text-fd-foreground lg:hidden"
-            >
-              <Menu className="size-4" />
-            </button>
-            <button type="button" onClick={() => navigate({ view: 'home' })} className="hover:text-fd-foreground">
-              AI_with_me
-            </button>
-            {route.view !== 'home' && (
-              <>
-                <ChevronRight className="size-3.5 shrink-0 opacity-50" />
-                {route.view === 'terms' || route.view === 'term' ? (
-                  <button type="button" onClick={() => navigate({ view: 'terms' })} className="hover:text-fd-foreground">
-                    技术术语
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => navigate({ view: 'skills' })} className="hover:text-fd-foreground">
-                    Skills 收藏
-                  </button>
-                )}
-              </>
-            )}
-            {activeTerm && (
-              <>
-                <ChevronRight className="size-3.5 shrink-0 opacity-50" />
-                <span className="truncate font-medium text-fd-foreground">{activeTerm.term}</span>
-              </>
-            )}
-            {activeSkill && (
-              <>
-                <ChevronRight className="size-3.5 shrink-0 opacity-50" />
-                <span className="truncate font-medium text-fd-foreground">{activeSkill.name}</span>
-              </>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right Controls */}
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-fd-border text-fd-muted-foreground lg:hidden"
+              className="inline-flex h-8 items-center gap-2 rounded-xl border border-line bg-bg-subtle/60 px-2.5 text-xs text-fg-soft transition hover:border-line-strong hover:text-fg"
               aria-label="搜索"
             >
-              <Search className="size-4" />
+              <Search className="size-3.5" />
+              <span className="hidden md:inline">搜索</span>
+              <kbd className="hidden rounded border border-line bg-bg-elevated px-1 py-0.5 text-[9px] font-medium md:inline">
+                ⌘K
+              </kbd>
             </button>
-            {unlocked && (activeTerm || activeSkill) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditorState({
-                      open: true,
-                      type: activeTerm ? 'term' : 'skill',
-                      term: activeTerm,
-                      skill: activeSkill,
-                    })
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-fd-border bg-fd-background px-2.5 py-1.5 text-xs font-medium text-fd-foreground transition hover:bg-fd-accent"
-                >
-                  <Pencil className="size-3.5" />
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteCurrent}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-500/15 dark:text-red-400"
-                >
-                  <Trash2 className="size-3.5" />
-                  删除
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="切换明暗主题"
+              className="inline-flex size-8 items-center justify-center rounded-xl border border-line bg-bg-subtle/60 text-fg-soft transition hover:border-line-strong hover:text-fg"
+            >
+              {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthOpen(true)}
+              title={unlocked ? '已解锁管理权限' : '解锁管理'}
+              className={cn(
+                'inline-flex size-8 items-center justify-center rounded-xl border transition',
+                unlocked
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-400'
+                  : 'border-line bg-bg-subtle/60 text-fg-soft hover:border-line-strong hover:text-fg'
+              )}
+            >
+              {unlocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
+            </button>
             {unlocked && (
               <button
                 type="button"
@@ -552,505 +359,700 @@ export function App() {
                     type: route.view === 'skills' || route.view === 'skill' ? 'skill' : 'term',
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-fd-primary px-3 py-1.5 text-xs font-semibold text-fd-primary-foreground transition hover:opacity-90"
+                className="inline-flex h-8 items-center gap-1 rounded-xl bg-indigo-500 px-3 text-xs font-semibold text-white transition hover:bg-indigo-400"
               >
                 <Plus className="size-3.5" />
-                新增
+                <span className="hidden sm:inline">新增</span>
               </button>
             )}
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Body + Optional Right TOC */}
-        <div className="mx-auto flex w-full max-w-6xl flex-1 gap-10 px-5 py-8 lg:px-10 lg:py-10">
-          <main className="min-w-0 flex-1">
-            {loading ? (
-              <div className="py-20 text-center text-sm text-fd-muted-foreground">正在加载知识库…</div>
-            ) : error ? (
-              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-sm text-red-600 dark:text-red-400">
-                加载失败：{error}
-              </div>
-            ) : route.view === 'home' ? (
-              <div className="space-y-10">
-                {/* Clean Fumadocs-style Intro */}
-                <section className="fd-hero-grid rounded-2xl border border-fd-border bg-fd-card p-6 sm:p-8">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-fd-primary/25 bg-fd-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-fd-primary">
-                    <Sparkles className="size-3" />
-                    Agent-Maintained Knowledge Base
-                  </div>
-                  <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-                    AI_with_me 个人知识库
-                  </h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-fd-muted-foreground">
-                    集中沉淀平时爱用或计划学习的 AI Skills，以及附带白话讲解与交互式动画的技术术语。支持网页在线维护与 Agent 通过 REST API 增量更新。
-                  </p>
-                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate({ view: 'terms' })}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-fd-primary px-4 py-2 text-xs font-semibold text-fd-primary-foreground transition hover:opacity-90"
-                    >
-                      <BookOpen className="size-3.5" />
-                      浏览技术术语（{stats?.terms_total ?? terms.length}）
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate({ view: 'skills' })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-fd-border bg-fd-background px-4 py-2 text-xs font-semibold text-fd-foreground transition hover:bg-fd-accent"
-                    >
-                      <Wrench className="size-3.5" />
-                      查看 Skills 收藏（{stats?.skills_total ?? skills.length}）
-                    </button>
+      {/* Content */}
+      <div className="relative z-10 mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 lg:pt-12">
+        {loading ? (
+          <div className="py-24 text-center text-sm text-fg-soft">正在初始化知识实验室…</div>
+        ) : error ? (
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-400">
+            加载失败：{error}
+          </div>
+        ) : (
+          <AnimatePresence mode="wait">
+            {route.view === 'home' && (
+              <motion.div
+                key="home"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-16"
+              >
+                {/* HERO FOLD — Interactive Right on Screen */}
+                <section className="relative overflow-hidden rounded-3xl border border-line bg-bg-elevated/40 p-6 sm:p-10 lg:p-12">
+                  <div className="grid-mask pointer-events-none absolute inset-0" />
+                  <NeuralCanvas />
+
+                  <div className="relative z-10 grid items-center gap-10 lg:grid-cols-12">
+                    {/* Left Copy */}
+                    <div className="space-y-6 lg:col-span-6">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-3 py-1 font-mono text-[11px] font-medium text-indigo-400">
+                        <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                        AGENT-MAINTAINED · INTERACTIVE LAB
+                      </div>
+
+                      <h1 className="text-4xl font-extrabold leading-[1.12] tracking-[-0.035em] text-fg sm:text-5xl">
+                        看懂 AI，
+                        <br />
+                        <span className="text-gradient">不只是背概念。</span>
+                      </h1>
+
+                      <p className="max-w-lg text-[15px] leading-relaxed text-fg-muted">
+                        这里是我个人沉淀 AI Skills 与技术直觉的交互实验室。每个抽象术语都配白话拆解和<strong>真正能动手玩的动画模拟器</strong>，由 Agent 随时通过 API 持续生长。
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => navigate({ view: 'term', slug: orderedTerms[0]?.slug || 'rag' })}
+                          className="inline-flex items-center gap-2 rounded-xl bg-fg px-5 py-2.5 text-sm font-semibold text-bg-base shadow-lg transition hover:opacity-90"
+                        >
+                          <FlaskConical className="size-4" />
+                          开始互动体验
+                          <ArrowRight className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSearchOpen(true)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-line-strong bg-bg-elevated/80 px-4 py-2.5 text-sm font-medium text-fg transition hover:bg-bg-subtle"
+                        >
+                          <Search className="size-4 text-fg-soft" />
+                          快速检索
+                          <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-fg-soft">
+                            ⌘K
+                          </kbd>
+                        </button>
+                      </div>
+
+                      {/* Subtle live metrics strip */}
+                      <div className="flex flex-wrap items-center gap-6 border-t border-line pt-5 font-mono text-xs text-fg-soft">
+                        <div>
+                          <span className="text-base font-bold text-fg tabular-nums">
+                            {stats?.terms_total ?? terms.length}
+                          </span>{' '}
+                          个交互术语
+                        </div>
+                        <div>
+                          <span className="text-base font-bold text-fg tabular-nums">
+                            {stats?.skills_total ?? skills.length}
+                          </span>{' '}
+                          个精选 Skills
+                        </div>
+                        <div>
+                          <span className="text-base font-bold text-emerald-400 tabular-nums">
+                            {stats?.terms_with_demo ?? terms.length}
+                          </span>{' '}
+                          个可玩演示
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Live Interactive Attention Simulator */}
+                    <div className="lg:col-span-6">
+                      <HeroMiniLab />
+                    </div>
                   </div>
                 </section>
 
-                {/* Two-column Fumadocs Cards */}
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold tracking-tight">技术术语 · 白话与交互动画</h2>
+                {/* BENTO TERMS SHOWCASE — Zero Orphan Cards */}
+                <section className="space-y-5">
+                  <div className="flex items-end justify-between gap-4">
+                    <div>
+                      <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-indigo-400">
+                        Interactive Glossary
+                      </div>
+                      <h2 className="mt-1 text-2xl font-bold tracking-tight text-fg">
+                        技术术语实验室
+                      </h2>
+                    </div>
                     <button
                       type="button"
                       onClick={() => navigate({ view: 'terms' })}
-                      className="text-xs font-medium text-fd-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-fg-muted transition hover:text-fg"
                     >
-                      全部术语 →
+                      查看全部
+                      <ArrowUpRight className="size-3.5" />
                     </button>
                   </div>
-                  <div className="grid gap-3.5 sm:grid-cols-2">
-                    {terms.map((t) => (
-                      <button
+
+                  {/* Balanced 3-column bento row — zero orphan cards */}
+                  <div className="grid gap-4 md:grid-cols-3">
+                    {orderedTerms.map((t) => (
+                      <SpotlightCard
                         key={t.id}
-                        type="button"
                         onClick={() => navigate({ view: 'term', slug: t.slug })}
-                        className="group flex flex-col gap-2 rounded-xl border border-fd-border bg-fd-card p-5 text-left transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
+                        className="group flex flex-col gap-4 p-5"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-fd-muted-foreground">
-                            <BookOpen className="size-3.5 text-fd-primary" />
-                            {t.category}
-                          </span>
-                          {t.demo_html.trim() && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                              <Sparkles className="size-2.5" />
-                              交互动画
+                        {termPreview(t.slug)}
+                        <div className="flex flex-1 flex-col gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-medium text-fg-soft">
+                              {t.category}
                             </span>
-                          )}
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                              <Sparkles className="size-2.5" />
+                              可交互
+                            </span>
+                          </div>
+                          <h3 className="text-lg font-bold tracking-tight text-fg group-hover:text-brand">
+                            {t.term}
+                          </h3>
+                          <p className="line-clamp-2 text-xs leading-relaxed text-fg-muted">
+                            {t.plain_explanation}
+                          </p>
+                          <div className="mt-auto flex items-center gap-1 pt-2 text-xs font-semibold text-brand">
+                            进入模拟器
+                            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
+                          </div>
                         </div>
-                        <div className="text-[15px] font-semibold text-fd-foreground group-hover:text-fd-primary">
-                          {t.term}
-                        </div>
-                        <p className="line-clamp-2 text-xs leading-relaxed text-fd-muted-foreground">
-                          {t.plain_explanation}
-                        </p>
-                      </button>
+                      </SpotlightCard>
                     ))}
                   </div>
                 </section>
 
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-semibold tracking-tight">Skills · 爱用与计划学习</h2>
+                {/* SKILLS BENTO GRID — Balanced 3-column */}
+                <section className="space-y-5">
+                  <div className="flex items-end justify-between gap-4">
+                    <div>
+                      <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-cyan-400">
+                        Curated Workflows
+                      </div>
+                      <h2 className="mt-1 text-2xl font-bold tracking-tight text-fg">
+                        Skills · 爱用与学习清单
+                      </h2>
+                    </div>
                     <button
                       type="button"
                       onClick={() => navigate({ view: 'skills' })}
-                      className="text-xs font-medium text-fd-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-fg-muted transition hover:text-fg"
                     >
-                      全部 Skills →
+                      查看全部
+                      <ArrowUpRight className="size-3.5" />
                     </button>
                   </div>
-                  <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+
+                  <div className="grid gap-4 md:grid-cols-3">
                     {skills.map((s) => (
-                      <button
+                      <SpotlightCard
                         key={s.id}
-                        type="button"
                         onClick={() => navigate({ view: 'skill', slug: s.slug })}
-                        className="group flex flex-col gap-2 rounded-xl border border-fd-border bg-fd-card p-5 text-left transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
+                        className="group flex flex-col gap-3 p-5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={cn(
-                              'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold',
                               STATUS_META[s.status].badgeClass
                             )}
                           >
+                            <span className={cn('size-1.5 rounded-full', STATUS_META[s.status].dotClass)} />
                             {STATUS_META[s.status].label}
                           </span>
-                          <span className="text-[11px] text-fd-muted-foreground">{s.category}</span>
+                          <span className="font-mono text-[11px] text-fg-soft">{s.category}</span>
                         </div>
-                        <div className="text-[15px] font-semibold text-fd-foreground group-hover:text-fd-primary">
-                          {s.name}
+                        <div>
+                          <h3 className="text-base font-bold tracking-tight text-fg group-hover:text-brand">
+                            {s.name}
+                          </h3>
+                          <div className="mt-0.5 font-mono text-[11px] text-fg-soft">{s.slug}</div>
                         </div>
-                        <p className="line-clamp-2 text-xs leading-relaxed text-fd-muted-foreground">
+                        <p className="line-clamp-3 flex-1 text-xs leading-relaxed text-fg-muted">
                           {s.summary}
                         </p>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              </div>
-            ) : route.view === 'terms' ? (
-              <div className="space-y-6">
-                <div>
-                  <h1 className="text-2xl font-bold tracking-tight">技术术语</h1>
-                  <p className="mt-1.5 text-sm text-fd-muted-foreground">
-                    用白话讲解与可互动动画，把抽象概念变成一眼看懂的直觉。
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTermCatFilter('')}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-medium transition',
-                      termCatFilter === ''
-                        ? 'border-fd-primary bg-fd-primary text-fd-primary-foreground'
-                        : 'border-fd-border bg-fd-card text-fd-muted-foreground hover:text-fd-foreground'
-                    )}
-                  >
-                    全部 ({terms.length})
-                  </button>
-                  {(stats?.term_categories || []).map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setTermCatFilter(cat)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-medium transition',
-                        termCatFilter === cat
-                          ? 'border-fd-primary bg-fd-primary text-fd-primary-foreground'
-                          : 'border-fd-border bg-fd-card text-fd-muted-foreground hover:text-fd-foreground'
-                      )}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  {filteredTerms.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => navigate({ view: 'term', slug: t.slug })}
-                      className="group flex flex-col gap-2.5 rounded-xl border border-fd-border bg-fd-card p-5 text-left transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-fd-muted-foreground">{t.category}</span>
-                        {t.demo_html.trim() && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                            <Sparkles className="size-2.5" />
-                            交互动画
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <div className="text-base font-semibold group-hover:text-fd-primary">{t.term}</div>
-                        {t.en_term && <div className="font-mono text-[11px] text-fd-muted-foreground">{t.en_term}</div>}
-                      </div>
-                      <p className="line-clamp-3 text-xs leading-relaxed text-fd-muted-foreground">
-                        {t.plain_explanation}
-                      </p>
-                      {t.tags.length > 0 && (
-                        <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
-                          {t.tags.map((tag) => (
-                            <span key={tag} className="rounded-md bg-fd-muted px-2 py-0.5 text-[10px] text-fd-muted-foreground">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : route.view === 'skills' ? (
-              <div className="space-y-6">
-                <div>
-                  <h1 className="text-2xl font-bold tracking-tight">Skills 收藏</h1>
-                  <p className="mt-1.5 text-sm text-fd-muted-foreground">
-                    记录平时爱用的主力 Skill、正在学习的以及计划尝试的工具工作流。
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {(['', 'favorite', 'learning', 'planned'] as const).map((st) => (
-                    <button
-                      key={st || 'all'}
-                      type="button"
-                      onClick={() => setSkillStatusFilter(st)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-medium transition',
-                        skillStatusFilter === st
-                          ? 'border-fd-primary bg-fd-primary text-fd-primary-foreground'
-                          : 'border-fd-border bg-fd-card text-fd-muted-foreground hover:text-fd-foreground'
-                      )}
-                    >
-                      {st === '' ? `全部 (${skills.length})` : STATUS_META[st].label}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid gap-3.5 sm:grid-cols-2">
-                  {filteredSkills.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => navigate({ view: 'skill', slug: s.slug })}
-                      className="group flex flex-col gap-2.5 rounded-xl border border-fd-border bg-fd-card p-5 text-left transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={cn(
-                            'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                            STATUS_META[s.status].badgeClass
-                          )}
-                        >
-                          {STATUS_META[s.status].label}
-                        </span>
-                        <span className="text-xs text-fd-muted-foreground">{s.category}</span>
-                      </div>
-                      <div>
-                        <div className="text-base font-semibold group-hover:text-fd-primary">{s.name}</div>
-                        <div className="font-mono text-[11px] text-fd-muted-foreground">{s.slug}</div>
-                      </div>
-                      <p className="line-clamp-3 text-xs leading-relaxed text-fd-muted-foreground">{s.summary}</p>
-                      {s.tags.length > 0 && (
-                        <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
-                          {s.tags.map((tag) => (
-                            <span key={tag} className="rounded-md bg-fd-muted px-2 py-0.5 text-[10px] text-fd-muted-foreground">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : activeTerm ? (
-              <article className="space-y-8">
-                <header className="space-y-3 border-b border-fd-border pb-6">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-full border border-fd-border bg-fd-muted px-2.5 py-0.5 font-medium text-fd-muted-foreground">
-                      {activeTerm.category}
-                    </span>
-                    {activeTerm.demo_html.trim() && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
-                        <Sparkles className="size-3" />
-                        含交互动画
-                      </span>
-                    )}
-                    <span className="ml-auto text-fd-muted-foreground">
-                      更新于 {formatDate(activeTerm.updated_at)}
-                    </span>
-                  </div>
-                  <h1 className="text-3xl font-bold tracking-tight">{activeTerm.term}</h1>
-                  {activeTerm.en_term && (
-                    <p className="font-mono text-sm text-fd-muted-foreground">{activeTerm.en_term}</p>
-                  )}
-                  {activeTerm.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {activeTerm.tags.map((tag) => (
-                        <span key={tag} className="rounded-md border border-fd-border bg-fd-card px-2 py-0.5 text-[11px] text-fd-muted-foreground">
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </header>
-
-                {activeTerm.plain_explanation && (
-                  <section id="plain-explanation" className="scroll-mt-20">
-                    <div className="flex gap-3 rounded-xl border border-fd-primary/25 bg-fd-primary/5 p-4">
-                      <Info className="mt-0.5 size-4 shrink-0 text-fd-primary" />
-                      <div className="space-y-1">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-fd-primary">
-                          白话讲解
-                        </div>
-                        <p className="text-sm leading-relaxed text-fd-foreground">
-                          {activeTerm.plain_explanation}
-                        </p>
-                      </div>
-                    </div>
-                  </section>
-                )}
-
-                {activeTerm.demo_html.trim() && (
-                  <section id="interactive-demo" className="scroll-mt-20 space-y-2.5">
-                    <h2 className="text-lg font-semibold tracking-tight">交互动画演示</h2>
-                    <DemoPlayground title={activeTerm.term} html={activeTerm.demo_html} />
-                  </section>
-                )}
-
-                {activeTerm.deep_dive_md.trim() && (
-                  <section className="pt-2">
-                    <MarkdownView content={activeTerm.deep_dive_md} />
-                  </section>
-                )}
-              </article>
-            ) : activeSkill ? (
-              <article className="space-y-8">
-                <header className="space-y-3 border-b border-fd-border pb-6">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold',
-                        STATUS_META[activeSkill.status].badgeClass
-                      )}
-                    >
-                      {STATUS_META[activeSkill.status].label}
-                    </span>
-                    <span className="rounded-full border border-fd-border bg-fd-muted px-2.5 py-0.5 font-medium text-fd-muted-foreground">
-                      {activeSkill.category}
-                    </span>
-                    <span className="ml-auto text-fd-muted-foreground">
-                      更新于 {formatDate(activeSkill.updated_at)}
-                    </span>
-                  </div>
-                  <h1 className="text-3xl font-bold tracking-tight">{activeSkill.name}</h1>
-                  <p className="font-mono text-xs text-fd-muted-foreground">{activeSkill.slug}</p>
-                  {activeSkill.summary && (
-                    <p className="text-base leading-relaxed text-fd-muted-foreground">{activeSkill.summary}</p>
-                  )}
-                </header>
-
-                {(activeSkill.install_hint || activeSkill.source_url || activeSkill.tags.length > 0) && (
-                  <section className="grid gap-3 rounded-xl border border-fd-border bg-fd-card p-4 text-xs sm:grid-cols-2">
-                    {activeSkill.install_hint && (
-                      <div className="space-y-1 sm:col-span-2">
-                        <div className="font-semibold text-fd-muted-foreground">使用 / 安装提示</div>
-                        <div className="flex items-center justify-between gap-2 rounded-lg border border-fd-border bg-fd-background px-3 py-2 font-mono text-xs">
-                          <span className="break-all">{activeSkill.install_hint}</span>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(activeSkill.install_hint);
-                                setCopiedHint(true);
-                                setTimeout(() => setCopiedHint(false), 1500);
-                              } catch {
-                                // ignore
-                              }
-                            }}
-                            className="shrink-0 text-fd-muted-foreground hover:text-fd-foreground"
-                            aria-label="复制"
-                          >
-                            {copiedHint ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {activeSkill.source_url && (
-                      <div className="space-y-1">
-                        <div className="font-semibold text-fd-muted-foreground">参考链接</div>
-                        <a
-                          href={activeSkill.source_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-fd-primary hover:underline"
-                        >
-                          {activeSkill.source_url}
-                          <ExternalLink className="size-3" />
-                        </a>
-                      </div>
-                    )}
-                    {activeSkill.tags.length > 0 && (
-                      <div className="space-y-1">
-                        <div className="font-semibold text-fd-muted-foreground">标签</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {activeSkill.tags.map((tag) => (
-                            <span key={tag} className="rounded-md bg-fd-muted px-2 py-0.5 text-[11px] text-fd-muted-foreground">
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {s.tags.slice(0, 3).map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md border border-line bg-bg-subtle/80 px-2 py-0.5 text-[10px] text-fg-soft"
+                            >
                               #{tag}
                             </span>
                           ))}
                         </div>
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {activeSkill.description_md.trim() && (
-                  <MarkdownView content={activeSkill.description_md} />
-                )}
-              </article>
-            ) : (
-              <div className="rounded-xl border border-dashed border-fd-border py-16 text-center text-sm text-fd-muted-foreground">
-                未找到该条目，可能已被删除。
-                <div className="mt-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate({ view: 'home' })}
-                    className="text-fd-primary hover:underline"
-                  >
-                    返回首页
-                  </button>
-                </div>
-              </div>
+                      </SpotlightCard>
+                    ))}
+                  </div>
+                </section>
+              </motion.div>
             )}
 
-            {/* Prev / Next Navigation Cards (classic Fumadocs footer) */}
-            {prevNext && (prevNext.prev || prevNext.next) && (
-              <div className="mt-12 grid gap-3 border-t border-fd-border pt-6 sm:grid-cols-2">
-                {prevNext.prev ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(prevNext.prev!.route)}
-                    className="flex flex-col gap-1 rounded-xl border border-fd-border bg-fd-card p-4 text-left transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
-                  >
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-fd-muted-foreground">
-                      <ArrowLeft className="size-3" />
-                      上一篇
-                    </span>
-                    <span className="truncate text-sm font-semibold">{prevNext.prev.label}</span>
-                  </button>
-                ) : (
-                  <div />
-                )}
-                {prevNext.next && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(prevNext.next!.route)}
-                    className="flex flex-col items-end gap-1 rounded-xl border border-fd-border bg-fd-card p-4 text-right transition hover:border-fd-primary/40 hover:bg-fd-accent/30"
-                  >
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-fd-muted-foreground">
-                      下一篇
-                      <ArrowRight className="size-3" />
-                    </span>
-                    <span className="truncate text-sm font-semibold">{prevNext.next.label}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </main>
-
-          {/* Right-hand On This Page TOC */}
-          {tocItems.length > 0 && (
-            <aside className="hidden w-[210px] shrink-0 xl:block">
-              <div className="sticky top-24 space-y-3">
-                <div className="text-xs font-semibold text-fd-foreground">本页目录</div>
-                <ul className="space-y-1.5 border-l border-fd-border text-xs">
-                  {tocItems.map((item) => (
-                    <li key={item.id}>
-                      <a
-                        href={`#${item.id}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth' });
-                        }}
+            {route.view === 'terms' && (
+              <motion.div
+                key="terms"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.24 }}
+                className="space-y-7"
+              >
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+                  <div>
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-indigo-400">
+                      Interactive Lab
+                    </div>
+                    <h1 className="mt-1 text-3xl font-bold tracking-tight">技术术语实验室</h1>
+                    <p className="mt-2 text-sm text-fg-muted">
+                      每个概念都尽量用生活比喻 + 真正可操作的动画模拟器讲透。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTermCatFilter('')}
+                      className={cn(
+                        'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                        termCatFilter === ''
+                          ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-300'
+                          : 'border-line bg-bg-elevated text-fg-soft hover:text-fg'
+                      )}
+                    >
+                      全部 ({orderedTerms.length})
+                    </button>
+                    {(stats?.term_categories || []).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setTermCatFilter(cat)}
                         className={cn(
-                          'block border-l border-transparent -ml-px py-0.5 text-fd-muted-foreground transition hover:border-fd-primary hover:text-fd-foreground',
-                          item.level === 3 ? 'pl-6' : 'pl-3'
+                          'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                          termCatFilter === cat
+                            ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-300'
+                            : 'border-line bg-bg-elevated text-fg-soft hover:text-fg'
                         )}
                       >
-                        {item.text}
-                      </a>
-                    </li>
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredTerms.map((t) => (
+                    <SpotlightCard
+                      key={t.id}
+                      onClick={() => navigate({ view: 'term', slug: t.slug })}
+                      className="group flex flex-col gap-4 p-5"
+                    >
+                      {termPreview(t.slug)}
+                      <div className="flex flex-1 flex-col gap-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-mono text-fg-soft">{t.category}</span>
+                          <span className="text-emerald-400">● 含互动演示</span>
+                        </div>
+                        <h3 className="text-lg font-bold group-hover:text-brand">{t.term}</h3>
+                        {t.en_term && <div className="-mt-1 font-mono text-[11px] text-fg-soft">{t.en_term}</div>}
+                        <p className="line-clamp-3 flex-1 text-xs leading-relaxed text-fg-muted">
+                          {t.plain_explanation}
+                        </p>
+                      </div>
+                    </SpotlightCard>
                   ))}
-                </ul>
-              </div>
-            </aside>
-          )}
-        </div>
+                </div>
+              </motion.div>
+            )}
+
+            {route.view === 'skills' && (
+              <motion.div
+                key="skills"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.24 }}
+                className="space-y-7"
+              >
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+                  <div>
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-cyan-400">
+                      Workflow Library
+                    </div>
+                    <h1 className="mt-1 text-3xl font-bold tracking-tight">Skills 收藏库</h1>
+                    <p className="mt-2 text-sm text-fg-muted">
+                      记录主力爱用、正在钻研和计划尝试的 AI Skills。
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['', 'favorite', 'learning', 'planned'] as const).map((st) => (
+                      <button
+                        key={st || 'all'}
+                        type="button"
+                        onClick={() => setSkillStatusFilter(st)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                          skillStatusFilter === st
+                            ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-300'
+                            : 'border-line bg-bg-elevated text-fg-soft hover:text-fg'
+                        )}
+                      >
+                        {st === '' ? `全部 (${skills.length})` : STATUS_META[st].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredSkills.map((s) => (
+                    <SpotlightCard
+                      key={s.id}
+                      onClick={() => navigate({ view: 'skill', slug: s.slug })}
+                      className="group flex flex-col gap-3 p-5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold',
+                            STATUS_META[s.status].badgeClass
+                          )}
+                        >
+                          <span className={cn('size-1.5 rounded-full', STATUS_META[s.status].dotClass)} />
+                          {STATUS_META[s.status].label}
+                        </span>
+                        <span className="font-mono text-[11px] text-fg-soft">{s.category}</span>
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold group-hover:text-brand">{s.name}</h3>
+                        <div className="mt-0.5 font-mono text-[11px] text-fg-soft">{s.slug}</div>
+                      </div>
+                      <p className="line-clamp-3 flex-1 text-xs leading-relaxed text-fg-muted">
+                        {s.summary}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {s.tags.map((tag) => (
+                          <span key={tag} className="rounded-md border border-line bg-bg-subtle/80 px-2 py-0.5 text-[10px] text-fg-soft">
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    </SpotlightCard>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+
+            {(route.view === 'term' || route.view === 'skill') && (
+              <motion.div
+                key={`${route.view}-${route.slug}`}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.25 }}
+                className="flex gap-10"
+              >
+                <article className="min-w-0 flex-1 space-y-8">
+                  {/* Breadcrumb + Admin Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 text-xs text-fg-soft">
+                      <button type="button" onClick={() => navigate({ view: 'home' })} className="hover:text-fg">
+                        探索
+                      </button>
+                      <ChevronRight className="size-3.5 opacity-50" />
+                      <button
+                        type="button"
+                        onClick={() => navigate({ view: route.view === 'term' ? 'terms' : 'skills' })}
+                        className="hover:text-fg"
+                      >
+                        {route.view === 'term' ? '术语实验室' : 'Skills 库'}
+                      </button>
+                      <ChevronRight className="size-3.5 opacity-50" />
+                      <span className="truncate font-medium text-fg">
+                        {activeTerm?.term || activeSkill?.name || route.slug}
+                      </span>
+                    </div>
+
+                    {unlocked && (activeTerm || activeSkill) && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditorState({
+                              open: true,
+                              type: activeTerm ? 'term' : 'skill',
+                              term: activeTerm,
+                              skill: activeSkill,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg-elevated px-2.5 py-1 text-xs font-medium text-fg hover:bg-bg-subtle"
+                        >
+                          <Pencil className="size-3" /> 编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeleteCurrent}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-400 hover:bg-rose-500/20"
+                        >
+                          <Trash2 className="size-3" /> 删除
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {activeTerm ? (
+                    <>
+                      <header className="space-y-3 border-b border-line pb-6">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg-subtle px-2.5 py-0.5 font-medium text-fg-muted">
+                            <BookOpen className="size-3 text-indigo-400" />
+                            {activeTerm.category}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-400">
+                            <Sparkles className="size-3" />
+                            交互模拟器
+                          </span>
+                          <span className="ml-auto font-mono text-[11px] text-fg-soft">
+                            {formatDate(activeTerm.updated_at)}
+                          </span>
+                        </div>
+                        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                          {activeTerm.term}
+                        </h1>
+                        {activeTerm.en_term && (
+                          <p className="font-mono text-sm text-fg-soft">{activeTerm.en_term}</p>
+                        )}
+                      </header>
+
+                      {activeTerm.plain_explanation && (
+                        <section
+                          id="plain-box"
+                          className="scroll-mt-24 rounded-2xl border border-indigo-400/25 bg-indigo-500/[0.07] p-5"
+                        >
+                          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                            <Info className="size-3.5" />
+                            白话讲解
+                          </div>
+                          <p className="text-[15px] leading-relaxed text-fg">
+                            {activeTerm.plain_explanation}
+                          </p>
+                        </section>
+                      )}
+
+                      {(NATIVE_SIMULATORS[activeTerm.slug] || activeTerm.demo_html.trim()) && (
+                        <section id="lab-stage" className="scroll-mt-24 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-lg font-bold tracking-tight">交互实验室</h2>
+                            {NATIVE_SIMULATORS[activeTerm.slug] && activeTerm.demo_html.trim() && (
+                              <div className="inline-flex rounded-lg border border-line bg-bg-subtle p-0.5 text-[11px] font-medium">
+                                <button
+                                  type="button"
+                                  onClick={() => setSimMode('native')}
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition',
+                                    simMode === 'native' ? 'bg-bg-elevated text-fg shadow-sm' : 'text-fg-soft'
+                                  )}
+                                >
+                                  <FlaskConical className="size-3" /> 原生模拟器
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSimMode('html')}
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition',
+                                    simMode === 'html' ? 'bg-bg-elevated text-fg shadow-sm' : 'text-fg-soft'
+                                  )}
+                                >
+                                  <Code2 className="size-3" /> HTML 沙箱版
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {NATIVE_SIMULATORS[activeTerm.slug] && simMode === 'native' ? (
+                            NATIVE_SIMULATORS[activeTerm.slug]()
+                          ) : (
+                            <DemoPlayground title={activeTerm.term} html={activeTerm.demo_html} />
+                          )}
+                        </section>
+                      )}
+
+                      {activeTerm.deep_dive_md.trim() && (
+                        <section className="pt-2">
+                          <MarkdownView content={activeTerm.deep_dive_md} />
+                        </section>
+                      )}
+                    </>
+                  ) : activeSkill ? (
+                    <>
+                      <header className="space-y-3 border-b border-line pb-6">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold',
+                              STATUS_META[activeSkill.status].badgeClass
+                            )}
+                          >
+                            <span className={cn('size-1.5 rounded-full', STATUS_META[activeSkill.status].dotClass)} />
+                            {STATUS_META[activeSkill.status].label}
+                          </span>
+                          <span className="rounded-full border border-line bg-bg-subtle px-2.5 py-0.5 font-medium text-fg-muted">
+                            {activeSkill.category}
+                          </span>
+                          <span className="ml-auto font-mono text-[11px] text-fg-soft">
+                            {formatDate(activeSkill.updated_at)}
+                          </span>
+                        </div>
+                        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                          {activeSkill.name}
+                        </h1>
+                        <p className="font-mono text-xs text-fg-soft">{activeSkill.slug}</p>
+                        {activeSkill.summary && (
+                          <p className="text-base leading-relaxed text-fg-muted">{activeSkill.summary}</p>
+                        )}
+                      </header>
+
+                      {(activeSkill.install_hint || activeSkill.source_url || activeSkill.tags.length > 0) && (
+                        <section className="grid gap-4 rounded-2xl border border-line bg-bg-elevated p-5 text-xs sm:grid-cols-2">
+                          {activeSkill.install_hint && (
+                            <div className="space-y-1.5 sm:col-span-2">
+                              <div className="font-semibold text-fg-soft">使用 / 安装提示</div>
+                              <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-bg-base px-3.5 py-2.5 font-mono text-xs">
+                                <span className="break-all text-fg">{activeSkill.install_hint}</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(activeSkill.install_hint);
+                                      setCopiedHint(true);
+                                      setTimeout(() => setCopiedHint(false), 1500);
+                                    } catch {
+                                      // ignore
+                                    }
+                                  }}
+                                  className="shrink-0 text-fg-soft hover:text-fg"
+                                >
+                                  {copiedHint ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {activeSkill.source_url && (
+                            <div className="space-y-1">
+                              <div className="font-semibold text-fg-soft">参考链接</div>
+                              <a
+                                href={activeSkill.source_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-brand hover:underline"
+                              >
+                                {activeSkill.source_url}
+                                <ExternalLink className="size-3" />
+                              </a>
+                            </div>
+                          )}
+                          {activeSkill.tags.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-semibold text-fg-soft">标签</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {activeSkill.tags.map((tag) => (
+                                  <span key={tag} className="rounded-md border border-line bg-bg-subtle px-2 py-0.5 text-[11px] text-fg-muted">
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </section>
+                      )}
+
+                      {activeSkill.description_md.trim() && (
+                        <MarkdownView content={activeSkill.description_md} />
+                      )}
+                    </>
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-line py-20 text-center text-sm text-fg-soft">
+                      未找到该条目
+                    </div>
+                  )}
+
+                  {/* Prev / Next */}
+                  {prevNext && (prevNext.prev || prevNext.next) && (
+                    <div className="grid gap-3 border-t border-line pt-6 sm:grid-cols-2">
+                      {prevNext.prev ? (
+                        <SpotlightCard
+                          onClick={() => navigate(prevNext.prev!.route)}
+                          className="flex flex-col gap-1 p-4"
+                        >
+                          <span className="inline-flex items-center gap-1 text-[11px] text-fg-soft">
+                            <ArrowLeft className="size-3" /> 上一篇
+                          </span>
+                          <span className="truncate text-sm font-semibold">{prevNext.prev.label}</span>
+                        </SpotlightCard>
+                      ) : (
+                        <div />
+                      )}
+                      {prevNext.next && (
+                        <SpotlightCard
+                          onClick={() => navigate(prevNext.next!.route)}
+                          className="flex flex-col items-end gap-1 p-4 text-right"
+                        >
+                          <span className="inline-flex items-center gap-1 text-[11px] text-fg-soft">
+                            下一篇 <ArrowRight className="size-3" />
+                          </span>
+                          <span className="truncate text-sm font-semibold">{prevNext.next.label}</span>
+                        </SpotlightCard>
+                      )}
+                    </div>
+                  )}
+                </article>
+
+                {/* Right Sticky TOC */}
+                {tocItems.length > 0 && (
+                  <aside className="hidden w-[200px] shrink-0 xl:block">
+                    <div className="sticky top-24 space-y-3">
+                      <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-fg-soft">
+                        On This Page
+                      </div>
+                      <ul className="space-y-2 border-l border-line text-xs">
+                        {tocItems.map((item) => (
+                          <li key={item.id}>
+                            <a
+                              href={`#${item.id}`}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth' });
+                              }}
+                              className={cn(
+                                '-ml-px block border-l border-transparent py-0.5 text-fg-soft transition hover:border-brand hover:text-fg',
+                                item.level === 3 ? 'pl-6' : 'pl-3'
+                              )}
+                            >
+                              {item.text}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </aside>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
       </div>
 
-      {/* Modals */}
+      {/* Minimal Footer */}
+      <footer className="relative z-10 border-t border-line py-7">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-fg-soft sm:px-6">
+          <span>AI_with_me · 交互式个人 AI 知识实验室（FastAPI + SQLite + React + Framer Motion）</span>
+          <a
+            href="./docs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-fg-muted transition hover:text-fg"
+          >
+            REST API 文档
+            <ArrowUpRight className="size-3.5" />
+          </a>
+        </div>
+      </footer>
+
       <SearchDialog
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

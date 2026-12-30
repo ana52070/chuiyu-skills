@@ -1,13 +1,58 @@
 @import "tailwindcss";
-@import "fumadocs-ui/css/ocean.css";
-@import "fumadocs-ui/css/preset.css";
 
-@source "../node_modules/fumadocs-ui/dist/**/*.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-bg-base: var(--app-bg);
+  --color-bg-elevated: var(--app-surface);
+  --color-bg-subtle: var(--app-surface-2);
+  --color-fg: var(--app-fg);
+  --color-fg-muted: var(--app-fg-muted);
+  --color-fg-soft: var(--app-fg-soft);
+  --color-line: var(--app-border);
+  --color-line-strong: var(--app-border-strong);
+  --color-brand: var(--app-accent);
+}
+
+:root {
+  --app-bg: #fafafa;
+  --app-surface: #ffffff;
+  --app-surface-2: #f4f4f5;
+  --app-fg: #09090b;
+  --app-fg-muted: #52525b;
+  --app-fg-soft: #71717a;
+  --app-border: rgba(9, 9, 11, 0.08);
+  --app-border-strong: rgba(9, 9, 11, 0.16);
+  --app-accent: #4f46e5;
+  --spotlight-color: rgba(79, 70, 229, 0.10);
+  --spotlight-border: rgba(79, 70, 229, 0.35);
+}
+
+html.dark {
+  --app-bg: #07080d;
+  --app-surface: rgba(16, 18, 27, 0.78);
+  --app-surface-2: rgba(24, 27, 40, 0.9);
+  --app-fg: #fafafa;
+  --app-fg-muted: #a1a1aa;
+  --app-fg-soft: #71717a;
+  --app-border: rgba(255, 255, 255, 0.08);
+  --app-border-strong: rgba(255, 255, 255, 0.16);
+  --app-accent: #818cf8;
+  --spotlight-color: rgba(129, 140, 248, 0.13);
+  --spotlight-border: rgba(129, 140, 248, 0.45);
+}
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
+    background-color: var(--app-bg);
+    color: var(--app-fg);
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC",
       "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    overflow-x: hidden;
   }
 
   code, pre, kbd {
@@ -20,122 +65,197 @@
   }
 }
 
-/* Smooth slim scrollbars matching Fumadocs aesthetic */
-.fd-scroll::-webkit-scrollbar {
+/* Ambient aurora glow behind the hero fold */
+.aurora-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(65% 45% at 22% 0%, rgba(79, 70, 229, 0.16), transparent 65%),
+    radial-gradient(50% 40% at 82% 8%, rgba(6, 182, 212, 0.13), transparent 62%),
+    radial-gradient(45% 35% at 50% 100%, rgba(16, 185, 129, 0.07), transparent 65%);
+}
+
+html:not(.dark) .aurora-bg {
+  background:
+    radial-gradient(60% 42% at 20% 0%, rgba(79, 70, 229, 0.08), transparent 65%),
+    radial-gradient(50% 38% at 84% 5%, rgba(6, 182, 212, 0.07), transparent 62%);
+}
+
+/* Fine architectural grid mask */
+.grid-mask {
+  background-image:
+    linear-gradient(to right, var(--app-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-border) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 15%, black 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 15%, black 35%, transparent 100%);
+}
+
+/* Linear / Vercel style cursor spotlight card */
+.spotlight-card {
+  position: relative;
+  border-radius: 1.125rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  overflow: hidden;
+  transition: border-color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s ease;
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    var(--spotlight-color),
+    transparent 62%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.spotlight-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 50%),
+    var(--spotlight-border),
+    transparent 60%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 0.25s ease;
+}
+
+.spotlight-card:hover::before,
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
+.spotlight-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.45);
+}
+
+html:not(.dark) .spotlight-card:hover {
+  box-shadow: 0 18px 36px -20px rgba(15, 23, 42, 0.16);
+}
+
+/* Text gradient accent */
+.text-gradient {
+  background: linear-gradient(125deg, #a5b4fc 0%, #38bdf8 48%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html:not(.dark) .text-gradient {
+  background: linear-gradient(125deg, #4338ca 0%, #0284c7 52%, #059669 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Sleek scrollbars */
+.lab-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-.fd-scroll::-webkit-scrollbar-track {
+.lab-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-.fd-scroll::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--color-fd-muted-foreground) 24%, transparent);
+.lab-scroll::-webkit-scrollbar-thumb {
+  background: var(--app-border-strong);
   border-radius: 999px;
 }
-.fd-scroll::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--color-fd-muted-foreground) 40%, transparent);
-}
 
-/* Subtle dot-grid canvas backdrop on overview only */
-.fd-hero-grid {
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--color-fd-border) 85%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 22px 22px;
-}
-
-/* Clean Markdown typography powered by Fumadocs design tokens */
+/* Editorial Markdown Prose */
 .fd-prose {
-  font-size: 0.9375rem;
-  line-height: 1.75;
-  color: var(--color-fd-foreground);
+  font-size: 0.95rem;
+  line-height: 1.8;
+  color: var(--app-fg-muted);
 }
-.fd-prose > :first-child {
-  margin-top: 0;
-}
+.fd-prose > :first-child { margin-top: 0; }
 .fd-prose h1 {
-  font-size: 1.6rem;
+  font-size: 1.65rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  color: var(--app-fg);
+  letter-spacing: -0.025em;
   margin: 1.75rem 0 0.75rem;
 }
 .fd-prose h2 {
   font-size: 1.25rem;
   font-weight: 650;
-  letter-spacing: -0.015em;
-  margin: 2rem 0 0.75rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--color-fd-border);
-  scroll-margin-top: 5rem;
+  color: var(--app-fg);
+  letter-spacing: -0.02em;
+  margin: 2rem 0 0.8rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--app-border);
+  scroll-margin-top: 6rem;
 }
 .fd-prose h3 {
   font-size: 1.05rem;
   font-weight: 600;
+  color: var(--app-fg);
   margin: 1.4rem 0 0.5rem;
-  scroll-margin-top: 5rem;
+  scroll-margin-top: 6rem;
 }
-.fd-prose p {
-  margin: 0.75rem 0;
-  color: color-mix(in srgb, var(--color-fd-foreground) 88%, var(--color-fd-muted-foreground));
-}
-.fd-prose ul,
-.fd-prose ol {
-  margin: 0.75rem 0;
-  padding-left: 1.4rem;
-}
+.fd-prose p { margin: 0.75rem 0; }
+.fd-prose ul, .fd-prose ol { margin: 0.75rem 0; padding-left: 1.4rem; }
 .fd-prose ul { list-style-type: disc; }
 .fd-prose ol { list-style-type: decimal; }
-.fd-prose li {
-  margin: 0.35rem 0;
-  color: color-mix(in srgb, var(--color-fd-foreground) 88%, var(--color-fd-muted-foreground));
-}
-.fd-prose strong {
-  color: var(--color-fd-foreground);
-  font-weight: 600;
-}
+.fd-prose li { margin: 0.4rem 0; }
+.fd-prose strong { color: var(--app-fg); font-weight: 600; }
 .fd-prose blockquote {
-  margin: 1rem 0;
-  padding: 0.65rem 1rem;
-  border-left: 3px solid var(--color-fd-primary);
-  background: var(--color-fd-secondary);
-  border-radius: 0 0.5rem 0.5rem 0;
-  color: var(--color-fd-muted-foreground);
+  margin: 1.1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 2px solid var(--app-accent);
+  background: var(--app-surface-2);
+  border-radius: 0 0.65rem 0.65rem 0;
   font-size: 0.9rem;
 }
-.fd-prose blockquote p {
-  margin: 0;
-  color: inherit;
-}
+.fd-prose blockquote p { margin: 0; }
 .fd-prose code {
   font-size: 0.84em;
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.35rem;
-  background: var(--color-fd-muted);
-  border: 1px solid var(--color-fd-border);
-  color: var(--color-fd-foreground);
+  padding: 0.14rem 0.42rem;
+  border-radius: 0.375rem;
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border);
+  color: var(--app-fg);
 }
 .fd-prose pre {
   margin: 1rem 0;
-  padding: 0.95rem 1.1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--color-fd-border);
-  background: var(--color-fd-card);
+  padding: 1rem 1.15rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--app-border);
+  background: #0b0d14;
+  color: #e4e4e7;
   overflow-x: auto;
   font-size: 0.84rem;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .fd-prose pre code {
   padding: 0;
   border: none;
   background: transparent;
-  font-size: inherit;
+  color: inherit;
 }
 .fd-prose a {
-  color: var(--color-fd-primary);
+  color: var(--app-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
-  font-weight: 500;
 }
 .fd-prose table {
   width: 100%;
@@ -143,13 +263,24 @@
   margin: 1rem 0;
   font-size: 0.875rem;
 }
-.fd-prose th,
-.fd-prose td {
-  border: 1px solid var(--color-fd-border);
-  padding: 0.5rem 0.75rem;
+.fd-prose th, .fd-prose td {
+  border: 1px solid var(--app-border);
+  padding: 0.55rem 0.8rem;
   text-align: left;
 }
 .fd-prose th {
-  background: var(--color-fd-muted);
+  background: var(--app-surface-2);
+  color: var(--app-fg);
   font-weight: 600;
+}
+
+/* Smooth animated dash for SVG data packets */
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+.animate-flow-dash {
+  stroke-dasharray: 6 10;
+  animation: flowDash 1.4s linear infinite;
 }

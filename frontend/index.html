@@ -1,23 +1,23 @@
 <!DOCTYPE html>
-<html lang="zh-CN" suppressHydrationWarning>
+<html lang="zh-CN" class="dark" suppressHydrationWarning>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI_with_me · 个人 AI 知识库</title>
-    <meta name="description" content="收藏爱用与计划学习的 AI Skills，并用白话讲解与交互动画沉淀技术术语。" />
+    <title>AI_with_me · 交互式 AI 知识实验室</title>
+    <meta name="description" content="收藏爱用与计划学习的 AI Skills，并用白话讲解与交互式可视化动画拆解技术原理。" />
     <script>
       (function () {
         try {
           var t = localStorage.getItem('ai_with_me_theme');
-          var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-          document.documentElement.classList.toggle('dark', dark);
+          var isDark = t ? t === 'dark' : true;
+          document.documentElement.classList.toggle('dark', isDark);
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-BkJOIHL5.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CbjHHqcc.css">
+    <script type="module" crossorigin src="./assets/index-C0ni_-so.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Lh2FW1eo.css">
   </head>
-  <body class="bg-fd-background text-fd-foreground antialiased selection:bg-fd-primary/20">
+  <body class="bg-bg-base text-fg antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
     <div id="root"></div>
   </body>
 </html>

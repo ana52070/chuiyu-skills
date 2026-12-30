@@ -33,9 +33,9 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         type="button"
         onClick={onCopy}
         aria-label="复制代码"
-        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-fd-border bg-fd-background/90 px-2 py-1 text-xs font-medium text-fd-muted-foreground opacity-0 backdrop-blur transition hover:text-fd-foreground group-hover:opacity-100"
+        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/60 px-2 py-1 text-xs font-medium text-zinc-300 opacity-0 backdrop-blur transition hover:text-white group-hover:opacity-100"
       >
-        {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+        {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
         {copied ? '已复制' : '复制'}
       </button>
       <pre>{children}</pre>
