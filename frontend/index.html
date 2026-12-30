@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI_with_me · 个人 AI 知识库</title>
+  <meta name="description" content="收藏爱用的 AI Skills，并用白话讲解与交互动画沉淀技术术语。" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" id="brandLink" aria-label="AI_with_me 首页">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <div class="brand-text">
+          <strong>AI_with_me</strong>
+          <span>个人 AI 知识库</span>
+        </div>
+      </a>
+
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-pill active" data-tab="overview">总览</button>
+        <button class="nav-pill" data-tab="skills">Skills <span class="pill-count" id="navSkillsCount">0</span></button>
+        <button class="nav-pill" data-tab="terms">技术术语 <span class="pill-count" id="navTermsCount">0</span></button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeBtn" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
+        <button class="btn-token" id="authBtn">
+          <span class="dot" id="authDot"></span>
+          <span id="authLabel">管理解锁</span>
+        </button>
+        <button class="btn-primary hidden" id="createBtn">+ 新增</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero / Search Bar -->
+    <section class="hero" id="heroSection">
+      <div class="hero-copy">
+        <span class="eyebrow">AGENT-MAINTAINED · INTERACTIVE</span>
+        <h1>边用 AI，边把好用的 Skill 与技术概念留下来</h1>
+        <p>公开只读、Token 写保护。每条技术术语都支持白话讲解 + 沙箱交互动画，随时通过网页或 API 由 Agent 增量维护。</p>
+      </div>
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card">
+          <span class="stat-label">Skills 收藏</span>
+          <strong class="stat-value" id="statSkillsTotal">0</strong>
+          <span class="stat-sub" id="statSkillsSub">爱用 0 · 学习中 0</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">技术术语</span>
+          <strong class="stat-value" id="statTermsTotal">0</strong>
+          <span class="stat-sub" id="statTermsSub">含动画 0 个</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="toolbar">
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="searchInput" type="search" placeholder="搜索 Skill、术语、标签或白话解释…（按 / 聚焦）" autocomplete="off" />
+      </div>
+      <div class="filters" id="filterRow"></div>
+    </section>
+
+    <!-- Content Views -->
+    <section id="contentArea" class="content-area">
+      <div class="loading-state">正在加载知识库…</div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>AI_with_me · 由 FastAPI + SQLite 驱动，支持 Agent 通过 REST API 维护</span>
+      <a href="./docs" target="_blank" rel="noopener noreferrer">API 文档 ↗</a>
+    </div>
+  </footer>
+
+  <!-- Detail Drawer -->
+  <div class="overlay hidden" id="detailOverlay">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-meta" id="drawerMeta"></div>
+          <h2 id="drawerTitle"></h2>
+        </div>
+        <div class="drawer-actions">
+          <button class="btn-ghost hidden" id="drawerEditBtn">编辑</button>
+          <button class="btn-danger-ghost hidden" id="drawerDeleteBtn">删除</button>
+          <button class="icon-btn" id="drawerCloseBtn" aria-label="关闭详情">✕</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <!-- Fullscreen Demo Modal -->
+  <div class="overlay hidden" id="demoFullscreenOverlay">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-label="全屏动画演示">
+      <div class="modal-header">
+        <h3 id="demoFullscreenTitle">交互动画演示</h3>
+        <button class="icon-btn" id="demoFullscreenClose" aria-label="关闭全屏">✕</button>
+      </div>
+      <div class="modal-body modal-body-iframe">
+        <iframe id="demoFullscreenFrame" sandbox="allow-scripts" title="交互动画全屏演示"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Token Modal -->
+  <div class="overlay hidden" id="authModalOverlay">
+    <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="modal-header">
+        <h3 id="authModalTitle">解锁管理权限</h3>
+        <button class="icon-btn" id="authModalClose" aria-label="关闭">✕</button>
+      </div>
+      <form id="authForm" class="modal-body form-stack">
+        <p class="form-hint">浏览内容无需登录；新增、编辑、删除 Skill 或术语需输入服务端配置的 <code>ADMIN_TOKEN</code>。Token 仅保存在当前浏览器本地存储。</p>
+        <label class="field">
+          <span>ADMIN_TOKEN</span>
+          <input id="tokenInput" type="password" placeholder="粘贴你的 Bearer Token" required />
+        </label>
+        <div class="form-error hidden" id="authError"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-ghost hidden" id="logoutBtn">退出管理</button>
+          <button type="submit" class="btn-primary">验证并解锁</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create / Edit Modal -->
+  <div class="overlay hidden" id="editorOverlay">
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+      <div class="modal-header">
+        <h3 id="editorTitle">新增条目</h3>
+        <button class="icon-btn" id="editorClose" aria-label="关闭编辑器">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="editor-switch" id="editorTypeSwitch">
+          <button type="button" class="seg-btn active" data-etype="skill">Skill 条目</button>
+          <button type="button" class="seg-btn" data-etype="term">技术术语</button>
+        </div>
+        <form id="editorForm" class="form-stack"></form>
+        <div class="form-error hidden" id="editorError"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

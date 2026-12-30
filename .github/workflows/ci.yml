@@ -1,11 +1,11 @@
-name: validate
+name: ci
 
 on:
   push:
   pull_request:
 
 jobs:
-  validate:
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -16,8 +16,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Validate skills
-        run: python3 tools/validate.py
+      - name: Install dependencies
+        run: |
+          pip install -r backend/requirements.txt
+          pip install pytest httpx
 
-      - name: Check README index
-        run: python3 tools/gen_index.py --check
+      - name: Run API tests
+        run: pytest -v

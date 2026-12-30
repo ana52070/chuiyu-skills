@@ -1,0 +1,14 @@
+services:
+  ai-with-me:
+    build: .
+    container_name: ai-with-me
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/ai_with_me.db
+      FRONTEND_DIR: /app/frontend
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8090}:8090"
+    volumes:
+      - ./data:/app/data
