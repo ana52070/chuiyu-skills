@@ -283,11 +283,11 @@ export function App() {
           </button>
 
           {/* Animated Sliding Pill Nav */}
-          <nav className="flex items-center gap-0.5 rounded-full border border-line bg-bg-subtle/70 p-1">
+          <nav className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-bg-subtle/70 p-1">
             {[
-              { id: 'home' as const, label: '探索', icon: Sparkles },
-              { id: 'terms' as const, label: '术语实验室', icon: FlaskConical },
-              { id: 'skills' as const, label: 'Skills', icon: Wrench },
+              { id: 'home' as const, label: '探索', shortLabel: '探索', icon: Sparkles },
+              { id: 'terms' as const, label: '术语实验室', shortLabel: '术语', icon: FlaskConical },
+              { id: 'skills' as const, label: 'Skills', shortLabel: 'Skills', icon: Wrench },
             ].map((item) => {
               const active = navSection === item.id;
               const Icon = item.icon;
@@ -297,7 +297,7 @@ export function App() {
                   type="button"
                   onClick={() => navigate({ view: item.id })}
                   className={cn(
-                    'relative inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition',
+                    'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold transition sm:px-3',
                     active ? 'text-fg' : 'text-fg-soft hover:text-fg-muted'
                   )}
                 >
@@ -309,7 +309,8 @@ export function App() {
                     />
                   )}
                   <Icon className="relative z-10 hidden size-3.5 sm:block" />
-                  <span className="relative z-10">{item.label}</span>
+                  <span className="relative z-10 sm:hidden">{item.shortLabel}</span>
+                  <span className="relative z-10 hidden sm:inline">{item.label}</span>
                 </button>
               );
             })}

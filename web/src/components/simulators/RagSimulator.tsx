@@ -13,15 +13,15 @@ interface CorpusDoc {
 }
 
 const CORPUS: CorpusDoc[] = [
-  { id: 'd1', label: '差旅报销规范 v3', snippet: '工作日出差餐补上限 100 元/人/天，需附电子发票。', x: 24, y: 26, cluster: 'finance' },
-  { id: 'd2', label: '发票抬头说明', snippet: '开具增值税电子普通发票时需填写完整税号。', x: 38, y: 38, cluster: 'finance' },
-  { id: 'd3', label: '年度预算审批流', snippet: '超过 5000 元支出需经部门负责人二级审批。', x: 18, y: 50, cluster: 'finance' },
-  { id: 'd4', label: 'Caddy 反代配置', snippet: '使用 handle_path /ai/* 将流量转发到 127.0.0.1:8090。', x: 74, y: 24, cluster: 'deploy' },
-  { id: 'd5', label: 'Docker 持久化卷', snippet: 'SQLite 数据库需挂载到宿主机 ./data 防止重建丢失。', x: 82, y: 40, cluster: 'deploy' },
-  { id: 'd6', label: 'TLS 证书自动续期', snippet: 'Caddy 在独立域名下会自动申请与续期 Let’s Encrypt 证书。', x: 64, y: 35, cluster: 'deploy' },
-  { id: 'd7', label: 'Python asyncio 指南', snippet: 'I/O 密集型任务使用 async/await 与 asyncio.gather 并发。', x: 46, y: 74, cluster: 'code' },
-  { id: 'd8', label: 'FastAPI 依赖注入', snippet: '通过 Depends() 复用鉴权与数据库连接逻辑。', x: 64, y: 80, cluster: 'code' },
-  { id: 'd9', label: 'SQLite WAL 模式', snippet: '启用 PRAGMA journal_mode=WAL 提升读写并发稳定性。', x: 32, y: 82, cluster: 'code' },
+  { id: 'd1', label: '差旅报销规范 v3', snippet: '工作日出差餐补上限 100 元/人/天，需附电子发票。', x: 18, y: 20, cluster: 'finance' },
+  { id: 'd2', label: '发票抬头说明', snippet: '开具增值税电子普通发票时需填写完整税号。', x: 40, y: 40, cluster: 'finance' },
+  { id: 'd3', label: '年度预算审批流', snippet: '超过 5000 元支出需经部门负责人二级审批。', x: 16, y: 54, cluster: 'finance' },
+  { id: 'd4', label: 'Caddy 反代配置', snippet: '使用 handle_path /ai/* 将流量转发到 127.0.0.1:8090。', x: 76, y: 18, cluster: 'deploy' },
+  { id: 'd5', label: 'Docker 持久化卷', snippet: 'SQLite 数据库需挂载到宿主机 ./data 防止重建丢失。', x: 84, y: 44, cluster: 'deploy' },
+  { id: 'd6', label: 'TLS 证书自动续期', snippet: 'Caddy 在独立域名下会自动申请与续期 Let’s Encrypt 证书。', x: 60, y: 36, cluster: 'deploy' },
+  { id: 'd7', label: 'Python asyncio 指南', snippet: 'I/O 密集型任务使用 async/await 与 asyncio.gather 并发。', x: 44, y: 72, cluster: 'code' },
+  { id: 'd8', label: 'FastAPI 依赖注入', snippet: '通过 Depends() 复用鉴权与数据库连接逻辑。', x: 68, y: 82, cluster: 'code' },
+  { id: 'd9', label: 'SQLite WAL 模式', snippet: '启用 PRAGMA journal_mode=WAL 提升读写并发稳定性。', x: 26, y: 84, cluster: 'code' },
 ];
 
 const QUERIES = [
@@ -29,13 +29,13 @@ const QUERIES = [
     id: 'q1',
     text: '出差餐补上限是多少？要发票吗？',
     x: 29,
-    y: 32,
+    y: 34,
     answer: '根据《差旅报销规范 v3》：工作日出差餐补上限为 100 元/人/天，且需附电子发票（抬头说明见引用 #2）。',
   },
   {
     id: 'q2',
     text: '怎么把容器安全挂到 /ai/ 子路径？',
-    x: 75,
+    x: 74,
     y: 31,
     answer: '建议用 Caddy handle_path /ai/* 反代到本机 127.0.0.1:8090，同时把 SQLite 数据目录挂载为持久化卷（见引用 #1、#2）。',
   },
@@ -43,7 +43,7 @@ const QUERIES = [
     id: 'q3',
     text: 'FastAPI 怎么提高并发读写体验？',
     x: 49,
-    y: 78,
+    y: 80,
     answer: 'I/O 任务使用 async/await 配合 Depends() 复用资源，并开启 SQLite WAL 模式减少读写锁冲突（见引用 #1–#3）。',
   },
 ];
@@ -191,10 +191,11 @@ export function RagSimulator() {
                     />
                     <text
                       x={doc.x}
-                      y={doc.y + 5.2}
+                      y={doc.y < 24 ? doc.y - 3.6 : doc.y + 5.2}
                       textAnchor="middle"
                       fontSize="2.7"
-                      fill={isHit ? '#e0f2fe' : 'rgba(161,161,170,0.5)'}
+                      fill={isHit ? '#e0f2fe' : 'rgba(161,161,170,0.62)'}
+                      style={{ paintOrder: 'stroke', stroke: '#06070c', strokeWidth: 1.4 }}
                     >
                       {doc.label}
                     </text>
@@ -209,7 +210,14 @@ export function RagSimulator() {
               >
                 <circle r="3.4" fill="rgba(129,140,248,0.3)" />
                 <circle r="1.9" fill="#818cf8" stroke="#fff" strokeWidth="0.5" />
-                <text y="-4.5" textAnchor="middle" fontSize="3.1" fill="#c7d2fe" fontWeight="700">
+                <text
+                  y="-4.5"
+                  textAnchor="middle"
+                  fontSize="3.1"
+                  fill="#c7d2fe"
+                  fontWeight="700"
+                  style={{ paintOrder: 'stroke', stroke: '#06070c', strokeWidth: 1.5 }}
+                >
                   QUERY
                 </text>
               </motion.g>
