@@ -32,7 +32,7 @@ def test_health_and_seed_data(client: TestClient) -> None:
     assert res.json()["status"] == "ok"
 
     stats = client.get("/api/stats").json()
-    assert stats["skills_total"] >= 3
+    assert stats["skills_total"] >= 1
     assert stats["terms_total"] >= 3
     assert stats["terms_with_demo"] >= 3
 

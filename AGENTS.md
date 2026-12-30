@@ -51,6 +51,13 @@
   - 更新：`PUT /api/terms/{slug_or_id}`
   - 删除：`DELETE /api/terms/{slug_or_id}`
 
+### 编写高质量 Skill 条目的标准
+
+1. **每一个 Skill 的 `description_md` 都必须包含两部分**：
+   - **`## 讲解（通俗导读）`**：讲清它是什么、解决什么痛点、核心流程、适用场景与附带目录结构。
+   - **`## SKILL.md 原文`**：使用 ```` ````markdown ```` 代码块完整保留 `SKILL.md` 原文（含 YAML frontmatter），方便在线查阅与一键复制。
+2. 禁止在 `install_hint` 或正文中写入个人本机用户名绝对路径、服务器地址或密钥凭据。
+
 ### 编写高质量术语条目的标准
 
 1. **`plain_explanation`（白话讲解）**：优先用生活比喻讲清「是什么、解决什么痛点」，避免拿另一个术语解释术语。

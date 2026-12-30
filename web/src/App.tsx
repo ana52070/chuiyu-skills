@@ -542,7 +542,16 @@ export function App() {
                     </button>
                   </div>
 
-                  <div className="grid gap-4 md:grid-cols-3">
+                  <div
+                    className={cn(
+                      'grid gap-4',
+                      skills.length === 1
+                        ? 'grid-cols-1'
+                        : skills.length === 2
+                        ? 'md:grid-cols-2'
+                        : 'md:grid-cols-3'
+                    )}
+                  >
                     {skills.map((s) => (
                       <SpotlightCard
                         key={s.id}
@@ -700,7 +709,16 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div
+                  className={cn(
+                    'grid gap-4',
+                    filteredSkills.length === 1
+                      ? 'grid-cols-1'
+                      : filteredSkills.length === 2
+                      ? 'md:grid-cols-2'
+                      : 'md:grid-cols-2 lg:grid-cols-3'
+                  )}
+                >
                   {filteredSkills.map((s) => (
                     <SpotlightCard
                       key={s.id}
