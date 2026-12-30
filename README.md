@@ -9,7 +9,7 @@
 ## 技术栈
 
 - **后端**：Python 3.11 + FastAPI + SQLite（WAL 模式，单文件持久化，零额外数据库容器开销）
-- **前端**：零构建依赖的现代单页 Web 应用（亮/暗双色主题、实时搜索筛选、快捷键 `/` & `Esc`、沙箱 `iframe` 动画预览、内置管理编辑弹窗）
+- **前端**：基于 [**Fumadocs UI**](https://github.com/fuma-nama/fumadocs)（`ocean.css` + `preset.css`）+ Tailwind CSS v4 + React 19 + Vite 二改，源码在 `web/`，预构建静态产物在 `frontend/`（侧边栏文档树、`⌘K` 搜索面板、右侧本页目录 TOC、亮/暗主题、沙箱 `iframe` 交互动画预览、源码/实时预览双标签编辑器）
 - **部署**：Docker Compose（默认仅监听 `127.0.0.1:8090`，配合反向代理如 Caddy/Nginx 即可公网访问）
 
 ## 快速启动
@@ -31,6 +31,15 @@ docker compose up -d --build
 pip install -r backend/requirements.txt
 export ADMIN_TOKEN="your-dev-token"   # Windows PowerShell: $env:ADMIN_TOKEN="your-dev-token"
 uvicorn backend.app.main:app --reload --port 8090
+```
+
+### 方式三：二次开发前端（Fumadocs UI）
+
+```bash
+cd web
+npm install --legacy-peer-deps
+npm run dev      # 本地热更新（自动代理 /api 到 127.0.0.1:8090）
+npm run build    # 构建静态产物输出到 ../frontend/
 ```
 
 ## API 概览

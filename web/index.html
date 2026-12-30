@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN" suppressHydrationWarning>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI_with_me · 个人 AI 知识库</title>
+    <meta name="description" content="收藏爱用与计划学习的 AI Skills，并用白话讲解与交互动画沉淀技术术语。" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('ai_with_me_theme');
+          var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-fd-background text-fd-foreground antialiased selection:bg-fd-primary/20">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

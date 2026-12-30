@@ -20,12 +20,15 @@
 │       ├── schemas.py         # Pydantic 模型与校验
 │       ├── seed.py            # 空库时的演示种子数据
 │       └── main.py            # REST API 路由与静态资源托管
-├── frontend/
-│   ├── index.html             # 单页应用入口
-│   ├── styles.css             # 亮/暗双色响应式样式
-│   ├── api.js                 # 相对路径 API 客户端（兼容 / 与子路径反代如 /ai/）
-│   ├── markdown.js            # XSS 安全的轻量 Markdown 渲染器
-│   └── app.js                 # 视图、搜索筛选、详情抽屉、沙箱动画预览与 CRUD 管理
+├── web/                       # Fumadocs UI + React 19 + Tailwind v4 + Vite 源码
+│   ├── index.html
+│   ├── package.json
+│   ├── vite.config.ts         # base: './'，产物输出到 ../frontend/
+│   └── src/
+│       ├── index.css          # 引入 fumadocs-ui/css/ocean.css 与 preset.css
+│       ├── App.tsx            # DocsLayout 风格侧边栏、概览、术语/Skill 阅读页与 TOC
+│       └── components/        # SearchDialog(⌘K)、DemoPlayground、MarkdownView、Auth/EditorModal
+├── frontend/                  # Vite 预构建静态产物（由 FastAPI 直接托管）
 ├── tests/test_api.py          # API 冒烟与鉴权测试
 ├── Dockerfile                 # 轻量生产镜像
 └── docker-compose.yml         # 一键部署（默认仅绑定 127.0.0.1:8090）
